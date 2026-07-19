@@ -6,28 +6,23 @@
 #include "mdp.hpp"
 #include "mdp_parfait.hpp"
 #include "ProgDym.hpp"
+#include "robot_example.hpp"
 
 using namespace std;
 
-// Include the robot example functions
-extern MDP_parfait<int, int>* create_robot_mdp();
-extern const char* get_action_name(int action);
-extern const char* get_state_name(int state);
-
 void test_robot_mdp_creation() {
     cout << "  Test: Robot MDP creation... ";
-    MDP_parfait<int, int>* mdp = create_robot_mdp();
+    auto mdp = create_robot_mdp();
     
     assert(mdp->get_n_etat() == 2);
     assert(mdp->get_m_action() == 3);
     
-    delete mdp;
     cout << "PASSED\n";
 }
 
 void test_robot_probabilities() {
     cout << "  Test: Robot transition probabilities... ";
-    MDP_parfait<int, int>* mdp = create_robot_mdp();
+    auto mdp = create_robot_mdp();
     
     // P(low | low, search) = 0.1
     assert(fabs(mdp->get_P(0, 0, 0) - 0.1) < 0.001);
@@ -37,13 +32,12 @@ void test_robot_probabilities() {
     // P(high | low, recharge) = 1.0
     assert(fabs(mdp->get_P(0, 2, 1) - 1.0) < 0.001);
     
-    delete mdp;
     cout << "PASSED\n";
 }
 
 void test_robot_rewards() {
     cout << "  Test: Robot reward values... ";
-    MDP_parfait<int, int>* mdp = create_robot_mdp();
+    auto mdp = create_robot_mdp();
     
     // R(high | low, search) = -3 (emergency penalty)
     assert(fabs(mdp->get_R(0, 0, 1) - (-3.0)) < 0.001);
@@ -54,14 +48,13 @@ void test_robot_rewards() {
     // R(high | low, recharge) = 0
     assert(fabs(mdp->get_R(0, 2, 1) - 0.0) < 0.001);
     
-    delete mdp;
     cout << "PASSED\n";
 }
 
 void test_robot_optimal_policy() {
     cout << "  Test: Robot optimal policy... ";
-    MDP_parfait<int, int>* mdp = create_robot_mdp();
-    ProgDym<int, int> prog(mdp, 0.9);
+    auto mdp = create_robot_mdp();
+    ProgDym<int, int> prog(mdp.get(), 0.9);
     
     prog.resolution();
     
@@ -72,7 +65,6 @@ void test_robot_optimal_policy() {
     int policy_high = prog.get_politique(1);  // State 1 = HIGH
     assert(policy_high == 0);  // Should search when battery is high
     
-    delete mdp;
     cout << "PASSED\n";
 }
 
@@ -80,8 +72,8 @@ void test_robot_policy_vs_random() {
     cout << "  Test: Policy vs Random comparison... ";
     srand(42);  // Fixed seed for reproducibility
     
-    MDP_parfait<int, int>* mdp = create_robot_mdp();
-    ProgDym<int, int> prog(mdp, 0.9);
+    auto mdp = create_robot_mdp();
+    ProgDym<int, int> prog(mdp.get(), 0.9);
     
     prog.resolution();
     
@@ -134,7 +126,6 @@ void test_robot_policy_vs_random() {
     cout << "(Policy: " << policy_avg << ", Random: " << random_avg << ")... ";
     assert(policy_avg >= random_avg);
     
-    delete mdp;
     cout << "PASSED\n";
 }
 

@@ -6,13 +6,9 @@
 #include "mdp.hpp"
 #include "mdp_parfait.hpp"
 #include "ProgDym.hpp"
+#include "robot_example.hpp"
 
 using namespace std;
-
-// External declarations from mdp_parfait_exemple.cpp
-extern MDP_parfait<int, int>* create_robot_mdp();
-extern const char* get_action_name(int action);
-extern const char* get_state_name(int state);
 
 // Run simulation with policy and print step-by-step
 void run_simulation(MDP_parfait<int, int>* mdp, ProgDym<int, int>& prog, 
@@ -39,10 +35,8 @@ void run_simulation(MDP_parfait<int, int>* mdp, ProgDym<int, int>& prog,
             action = prog.appliquer_politique(current_state);
         } else {
             // Random action from possible actions
-            int* possible_actions = nullptr;
-            int n_actions = mdp->get_possible_action(current_state, possible_actions);
-            action = possible_actions[rand() % n_actions];
-            delete[] possible_actions;
+            const auto possible_actions = mdp->get_possible_action(current_state);
+            action = possible_actions.at(static_cast<std::size_t>(rand()) % possible_actions.size());
         }
         
         // Apply environment
@@ -77,7 +71,7 @@ int main() {
     
     // Create the robot MDP
     cout << "[1] Creating Robot Garbage Collector MDP...\n";
-    MDP_parfait<int, int>* mdp = create_robot_mdp();
+    auto mdp = create_robot_mdp();
     cout << "    States: " << mdp->get_n_etat() << " (LOW=0, HIGH=1)\n";
     cout << "    Actions: " << mdp->get_m_action() << " (SEARCH=0, WAIT=1, RECHARGE=2)\n\n";
     
@@ -85,7 +79,7 @@ int main() {
     double gamma = 0.9;
     cout << "[2] Initializing Dynamic Programming solver...\n";
     cout << "    Discount factor (gamma): " << gamma << "\n\n";
-    ProgDym<int, int> solver(mdp, gamma);
+    ProgDym<int, int> solver(mdp.get(), gamma);
     
     // Run value iteration
     cout << "[3] Running Value Iteration algorithm...\n";
@@ -131,10 +125,8 @@ int main() {
         current_state = mdp->get_reset(mdp->get_n_etat());
         double random_reward = 0.0;
         for (int t = 0; t < MAX_STEPS && !mdp->get_is_terminal(current_state, t); t++) {
-            int* possible = nullptr;
-            int n = mdp->get_possible_action(current_state, possible);
-            int action = possible[rand() % n];
-            delete[] possible;
+            const auto possible = mdp->get_possible_action(current_state);
+            int action = possible.at(static_cast<std::size_t>(rand()) % possible.size());
             double reward;
             int next_state;
             mdp->get_environnement(current_state, action, reward, next_state);
@@ -154,10 +146,7 @@ int main() {
     
     // Show one detailed simulation
     cout << "\n[7] Detailed simulation example:\n";
-    run_simulation(mdp, solver, true, 15, true);
-    
-    // Clean up
-    delete mdp;
+    run_simulation(mdp.get(), solver, true, 15, true);
     
     cout << "\n==============================================\n";
     cout << "              Simulation Complete             \n";

@@ -163,27 +163,23 @@ A simple robot that must manage its battery while collecting garbage.
 
 ### Prerequisites
 
-- C++11 compatible compiler (g++, clang++, MSVC)
-- CMake 3.3+ (optional)
+- C++17 compatible compiler (g++, clang++, MSVC)
+- CMake 3.20+
 
 ### Build with CMake
 
 ```bash
-mkdir build && cd build
-cmake ..
-cmake --build .
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
 ```
 
-### Build with g++ directly
+### Memory-safety build (Linux)
 
 ```bash
-# Build main executable
-g++ -std=c++11 -Wall -I include src/mdp_parfait_exemple.cpp src/main.cpp -o run
-
-# Build tests
-g++ -std=c++11 -Wall -I include test/test_mdp.cpp -o test_mdp
-g++ -std=c++11 -Wall -I include test/test_mdp_parfait.cpp -o test_mdp_parfait
-g++ -std=c++11 -Wall -I include test/test_progdym.cpp -o test_progdym
+cmake -S . -B build-sanitized -DCMAKE_BUILD_TYPE=Debug -DENABLE_SANITIZERS=ON
+cmake --build build-sanitized --parallel
+ctest --test-dir build-sanitized --output-on-failure
 ```
 
 ---
@@ -196,7 +192,7 @@ g++ -std=c++11 -Wall -I include test/test_progdym.cpp -o test_progdym
 ./run
 ```
 
-**Expected Output:**
+**Example output:** rewards vary because the simulator is stochastic.
 
 ```
 ==============================================
@@ -214,25 +210,21 @@ g++ -std=c++11 -Wall -I include test/test_progdym.cpp -o test_progdym
 
 [4] Results:
     Optimal Value Function:
-      V(LOW) = 15.23
-      V(HIGH) = 18.45
+      V(LOW) = 10.00
+      V(HIGH) = 11.10
 
     Optimal Policy:
-      LOW -> RECHARGE
+      LOW -> WAIT
       HIGH -> SEARCH
 
 [5] Comparison Results:
-    Optimal Policy: 45.50 average reward
-    Random Policy:  12.30 average reward
-    Improvement:    270%
+    <stochastic values printed for the current seeded run>
 ```
 
 ### Run Tests
 
 ```bash
-./test_mdp
-./test_mdp_parfait  
-./test_progdym
+ctest --test-dir build --output-on-failure
 ```
 
 ---
@@ -241,18 +233,24 @@ g++ -std=c++11 -Wall -I include test/test_progdym.cpp -o test_progdym
 
 ### Value Iteration Convergence
 
-The algorithm converges in approximately 20-30 iterations with epsilon = 1e-6.
+The implementation stops when the largest Bellman update is below `1e-6`, or
+after 1,000 iterations. Unit tests verify the analytical fixed point of a small
+deterministic MDP.
 
 ### Policy Performance Comparison
 
-| Strategy | Average Reward (100 steps) | Performance |
-|----------|---------------------------|-------------|
-| Optimal Policy | ~45-50 | Baseline |
-| Random Policy | ~10-15 | -70% |
+The demo prints an empirical policy-vs-random comparison, but it is a stochastic
+illustration rather than a fixed benchmark claim. Reported percentages must be
+paired with a seed, number of simulations and confidence interval before they
+are used as evidence.
 
-The optimal policy significantly outperforms random action selection by:
-- Recharging when battery is LOW instead of risking emergency shutdowns
-- Searching when battery is HIGH to maximize garbage collection
+## Safety and validation
+
+State/action arrays, policy values and the transition/reward matrices use
+`std::vector`; the robot factory returns `std::unique_ptr`. Copy and assignment
+therefore have value semantics and no manual `new[]`/`delete[]` ownership. CI
+builds Debug and Release on Linux and Windows, plus an AddressSanitizer and
+UndefinedBehaviorSanitizer job on Linux.
 
 ---
 

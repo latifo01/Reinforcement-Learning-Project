@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <ctime>
+#include <memory>
 #include "mdp.hpp"
 #include "mdp_parfait.hpp"
 #include "ProgDym.hpp"
@@ -10,8 +11,8 @@
 using namespace std;
 
 // Simple test MDP setup
-MDP_parfait<int, int>* create_test_mdp() {
-    MDP_parfait<int, int>* mdp = new MDP_parfait<int, int>();
+std::unique_ptr<MDP_parfait<int, int>> create_test_mdp() {
+    auto mdp = std::make_unique<MDP_parfait<int, int>>();
     
     mdp->set_n_etat(2);
     mdp->set_m_action(2);
@@ -47,36 +48,35 @@ void test_default_constructor() {
 
 void test_constructor_with_mdp() {
     cout << "  Test: Constructor with MDP... ";
-    MDP_parfait<int, int>* mdp = create_test_mdp();
-    ProgDym<int, int> prog(mdp, 0.95);
+    auto mdp = create_test_mdp();
+    ProgDym<int, int> prog(mdp.get(), 0.95);
     
     assert(prog.get_gamma() == 0.95);
     assert(prog.get_V(0) == 0.0);
     assert(prog.get_V(1) == 0.0);
     
-    delete mdp;
     cout << "PASSED\n";
 }
 
 void test_value_iteration() {
     cout << "  Test: Value Iteration convergence... ";
-    MDP_parfait<int, int>* mdp = create_test_mdp();
-    ProgDym<int, int> prog(mdp, 0.9);
+    auto mdp = create_test_mdp();
+    ProgDym<int, int> prog(mdp.get(), 0.9);
     
     prog.resolution();
     
-    // After convergence, V(1) should be higher than V(0) because
-    // state 1 has better rewards
-    assert(prog.get_V(1) > prog.get_V(0));
+    // Bellman fixed point: V(1)=5/(1-gamma)=50 and
+    // V(0)=10+gamma*V(1)=55 for this deterministic example.
+    assert(std::fabs(prog.get_V(1) - 50.0) < 0.01);
+    assert(std::fabs(prog.get_V(0) - 55.0) < 0.01);
     
-    delete mdp;
     cout << "PASSED\n";
 }
 
 void test_policy_computation() {
     cout << "  Test: Policy computation... ";
-    MDP_parfait<int, int>* mdp = create_test_mdp();
-    ProgDym<int, int> prog(mdp, 0.9);
+    auto mdp = create_test_mdp();
+    ProgDym<int, int> prog(mdp.get(), 0.9);
     
     prog.resolution();
     
@@ -86,17 +86,16 @@ void test_policy_computation() {
     // From state 1, optimal action should be 1 (stay for reward)
     assert(prog.get_politique(1) == 1);
     
-    delete mdp;
     cout << "PASSED\n";
 }
 
 void test_gamma_effect() {
     cout << "  Test: Gamma effect on values... ";
-    MDP_parfait<int, int>* mdp1 = create_test_mdp();
-    MDP_parfait<int, int>* mdp2 = create_test_mdp();
+    auto mdp1 = create_test_mdp();
+    auto mdp2 = create_test_mdp();
     
-    ProgDym<int, int> prog1(mdp1, 0.5);  // Low gamma
-    ProgDym<int, int> prog2(mdp2, 0.99); // High gamma
+    ProgDym<int, int> prog1(mdp1.get(), 0.5);  // Low gamma
+    ProgDym<int, int> prog2(mdp2.get(), 0.99); // High gamma
     
     prog1.resolution();
     prog2.resolution();
@@ -104,15 +103,13 @@ void test_gamma_effect() {
     // Higher gamma should lead to higher values (more future consideration)
     assert(prog2.get_V(1) > prog1.get_V(1));
     
-    delete mdp1;
-    delete mdp2;
     cout << "PASSED\n";
 }
 
 void test_apply_policy() {
     cout << "  Test: Apply policy... ";
-    MDP_parfait<int, int>* mdp = create_test_mdp();
-    ProgDym<int, int> prog(mdp, 0.9);
+    auto mdp = create_test_mdp();
+    ProgDym<int, int> prog(mdp.get(), 0.9);
     
     prog.resolution();
     
@@ -124,7 +121,6 @@ void test_apply_policy() {
     int action1 = prog.appliquer_politique(1);
     assert(action1 == 1);
     
-    delete mdp;
     cout << "PASSED\n";
 }
 
