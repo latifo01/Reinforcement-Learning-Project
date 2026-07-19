@@ -1,5 +1,6 @@
 #include <iostream>
 #include <cassert>
+#include <vector>
 #include "mdp.hpp"
 
 using namespace std;
@@ -7,17 +8,14 @@ using namespace std;
 // Test functions for MDP class
 
 // Simple reset function for testing
-int test_reset(int n, int* e) {
-    return e[0];
+int test_reset(const std::vector<int>& states) {
+    return states.at(0);
 }
 
 // Simple possible_action for testing
-int test_possible_action(int state, int*& actions) {
+std::vector<int> test_possible_action(int state) {
     (void)state;
-    actions = new int[2];
-    actions[0] = 0;
-    actions[1] = 1;
-    return 2;
+    return {0, 1};
 }
 
 // Simple environment for testing
