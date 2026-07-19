@@ -1,23 +1,18 @@
-<div align="center">
-
 # Reinforcement Learning: MDP & Dynamic Programming
 
-<img src="https://img.shields.io/badge/C++-11-blue.svg?style=for-the-badge&logo=cplusplus" alt="C++11">
-<img src="https://img.shields.io/badge/Build-CMake-green.svg?style=for-the-badge&logo=cmake" alt="CMake">
-<img src="https://img.shields.io/badge/Algorithm-Value%20Iteration-purple.svg?style=for-the-badge" alt="Value Iteration">
-<img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge" alt="MIT License">
+A compact C++17 implementation of a finite Markov Decision Process and value
+iteration, hardened after an ownership and reproducibility audit.
 
-**A C++ implementation of Markov Decision Processes with Dynamic Programming for optimal policy computation**
-
-[Features](#features) | [Installation](#installation) | [Usage](#usage) | [Architecture](#architecture) | [Results](#results)
-
-</div>
+[Audit correction](#audit-correction-and-engineering-decisions) | [Build](#installation) | [Tests](#run-tests) | [Evidence limits](#evidence-boundary-and-known-limitations)
 
 ---
 
 ## Overview
 
-This project implements a complete **Reinforcement Learning** framework for solving **Markov Decision Processes (MDPs)** using **Dynamic Programming**. It includes a practical example of a robot garbage collector that learns optimal behavior through value iteration.
+This project implements a small educational framework for solving finite
+**Markov Decision Processes (MDPs)** with **Dynamic Programming**. A robot
+garbage-collector example makes the transition, reward and policy tables
+inspectable.
 
 ### Key Concepts
 
@@ -32,13 +27,34 @@ This project implements a complete **Reinforcement Learning** framework for solv
 
 ---
 
+## Audit correction and engineering decisions
+
+The original coursework version mixed manual allocation with shallow copying.
+All four test executables could therefore terminate with memory errors, so its
+performance claim was not defensible. This revision keeps the algorithm small
+while making its ownership and verification path explicit.
+
+| Decision | Rejected alternative | Why |
+|----------|----------------------|-----|
+| Own states, actions, matrices, values and policy with `std::vector` | Raw `new[]`/`delete[]` buffers | Copy/move behavior is defined and container bounds can be checked. |
+| Return the robot model with `std::unique_ptr` | Transfer an undocumented raw owning pointer | The factory's ownership contract is visible in the type. |
+| Keep `ProgDym`'s model pointer non-owning | Make the solver silently own the model | The caller controls model lifetime; the limitation is documented below. |
+| Test Debug and Release on Linux and Windows, plus ASan/UBSan on Linux | Treat one local build as proof | Catches configuration-specific failures and memory/undefined behavior. |
+| Verify an analytical fixed point | Present one stochastic demo percentage | Gives the value-iteration test a deterministic oracle. |
+
+Reviewer path: start with `include/mdp.hpp`, `include/mdp_parfait.hpp` and
+`include/ProgDym.hpp`; then read `test/test_progdym.cpp` and
+`.github/workflows/ci.yml`.
+
+---
+
 ## Features
 
 - **Template-based MDP Classes**: Generic implementation supporting any state/action types
 - **Perfect MDP**: Full knowledge of transition probabilities and rewards
 - **Value Iteration Algorithm**: Find optimal policy through iterative value updates
 - **Robot Example**: Complete garbage collector robot with battery management
-- **Comprehensive Tests**: Unit tests for all components
+- **Deterministic Tests**: Container, matrix, policy and analytical fixed-point checks
 
 ---
 
@@ -69,8 +85,8 @@ classDiagram
     class MDP~S,A~ {
         #int n_etat
         #int m_action
-        #S* e
-        #A* a
+        #vector~S~ e
+        #vector~A~ a
         +get_reset()
         +get_possible_action()
         +get_environnement()
@@ -80,8 +96,8 @@ classDiagram
     }
     
     class MDP_parfait~S,A~ {
-        #double** P
-        #double** R
+        -vector~vector~double~~ P
+        -vector~vector~double~~ R
         +get_P()
         +set_P()
         +get_R()
@@ -91,9 +107,9 @@ classDiagram
     
     class ProgDym~S,A~ {
         -double gamma
-        -int* tableau_politique
-        -double* V
-        -MDP_parfait* mdp
+        -vector~int~ policy
+        -vector~double~ values
+        -MDP_parfait* mdp (non-owning)
         +appliquer_politique()
         +calculer_politique()
         +resolution()
@@ -229,7 +245,7 @@ ctest --test-dir build --output-on-failure
 
 ---
 
-## Results
+## Verification evidence
 
 ### Value Iteration Convergence
 
@@ -244,7 +260,7 @@ illustration rather than a fixed benchmark claim. Reported percentages must be
 paired with a seed, number of simulations and confidence interval before they
 are used as evidence.
 
-## Safety and validation
+### Safety and validation
 
 State/action arrays, policy values and the transition/reward matrices use
 `std::vector`; the robot factory returns `std::unique_ptr`. Copy and assignment
@@ -260,12 +276,11 @@ UndefinedBehaviorSanitizer job on Linux.
 
 ```cpp
 template <class S, class A> class MDP {
-    void set_n_etat(int n);           // Set number of states
-    void set_m_action(int m);         // Set number of actions
-    void set_e(S* states);            // Set state array
-    void set_a(A* actions);           // Set action array
-    S operator[](int i);              // Get i-th state
-    A operator()(int i);              // Get i-th action
+    void set_e(std::vector<S> states);       // Own state values
+    void set_a(std::vector<A> actions);      // Own action values
+    const S& operator[](int i) const;        // Bounds-checked state access
+    const A& operator()(int i) const;        // Bounds-checked action access
+    std::vector<A> get_possible_action(S) const;
 };
 ```
 
@@ -285,16 +300,16 @@ template <class S, class A> class MDP_parfait : public MDP<S,A> {
 
 ```cpp
 template <class S, class A> class ProgDym {
-    ProgDym(MDP_parfait<S,A>* mdp, double gamma);   // Constructor
-    void resolution();                               // Run value iteration
-    void calculer_politique();                       // Compute policy from V
-    A appliquer_politique(S state);                  // Get action for state
+    explicit ProgDym(MDP_parfait<S,A>* mdp, double gamma = 0.9);
+    void resolution();                        // Run value iteration
+    void calculer_politique();                // Compute policy from V
+    A appliquer_politique(S state) const;     // Get action for state
 };
 ```
 
 ---
 
-## Animated Simulation
+## Visual explanation
 
 ### Value Iteration Algorithm Flow
 
@@ -310,12 +325,28 @@ The following shows how the optimal policy guides the robot's behavior:
 <img src="docs/robot_simulation.png" alt="Robot Simulation" width="800">
 </div>
 
-**Optimal Behavior Pattern:**
-1. **LOW Battery** -> RECHARGE (avoid emergency shutdown penalty)
-2. **HIGH Battery** -> SEARCH (maximize garbage collection)
-3. Battery drains while searching -> return to step 1
+These figures explain the intended state transitions and algorithm flow. The
+current policy must be read from the executable output because it depends on
+the encoded transition and reward tables; the figures are not empirical
+performance results.
 
-This learned behavior significantly outperforms random action selection, demonstrating the power of dynamic programming in reinforcement learning.
+---
+
+## Evidence boundary and known limitations
+
+- This is a two-state educational MDP with a fully known model, not a learned
+  policy from observational data and not a production RL system.
+- The deterministic tests establish container behavior, policy calculation and
+  one analytical value-iteration result. They do not establish performance on
+  larger state spaces.
+- The demo's policy-versus-random totals are stochastic. A comparison requires
+  an explicit seed, repeated simulations and uncertainty intervals before it
+  can support a numerical claim.
+- `ProgDym` holds a non-owning pointer. The model must outlive the solver; a
+  future API could encode this relationship with a reference or other
+  non-null lifetime-aware abstraction.
+- Transition rows are assumed to be valid probability distributions. Input
+  validation for non-negativity and row sums is a sensible next extension.
 
 ---
 
